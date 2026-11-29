@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1417">
+<title>Stats Calcio</title>
+<style>
+:root{--bg:#0f1417;--card:#182025;--line:#2a363d;--tx:#e7edf0;--mut:#8a9ba4;--gold:#e0b24a;--teal:#3fc1b0;--err:#ff7a6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:0 0 40px}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 14px 0;z-index:2}
+h1{font-size:18px;margin:0 0 10px;color:var(--gold)}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;color:var(--mut);padding:10px 0;font-size:15px}
+.tabs button.on{color:var(--tx);border-color:var(--teal)}
+main{padding:14px;max-width:640px;margin:auto}
+.row{display:flex;gap:8px;margin-bottom:12px}
+select,input,.go{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:11px;font-size:15px;min-width:0}
+select,input{flex:1}
+input.s{flex:0 0 78px}
+.go{background:var(--teal);color:#06201c;border:0;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.m{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center;cursor:pointer}
+.m .t{font-size:14px}.m .sc{font-size:20px;font-weight:700}
+.d{color:var(--mut);font-size:12px;text-align:center;margin-bottom:6px}
+.xg{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);text-align:center;font-size:14px}
+.xg b{color:var(--gold)}.xg .k{color:var(--mut)}
+.err{color:var(--err);background:#2a1a18;border-radius:8px;padding:10px;margin-bottom:10px;font-size:14px}
+.mut{color:var(--mut);font-size:14px}
+.pl{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.pl img{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--line)}
+.pl h3{margin:0;font-size:16px}
+.st{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.st div{background:var(--bg);border-radius:8px;padding:8px 4px}
+.st b{display:block;font-size:17px;color:var(--teal)}.st span{font-size:11px;color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Stats Calcio</h1>
+  <div class="tabs"><button id="t1" class="on">Partite</button><button id="t2">Giocatori</button></div>
+</header>
+<main>
+  <section id="p1">
+    <div class="row">
+      <select id="lg"><option value="135">Serie A</option><option value="2">Champions League</option><option value="3">Europa League</option><option value="848">Conference League</option></select>
+      <input id="ss1" class="s" type="number" value="2026" aria-label="Stagione">
+      <button class="go" id="g1">Cerca</button>
+    </div>
+    <p class="mut">Ultime 10 partite giocate. Tocca una partita per vedere l'xG.</p>
+    <div id="o1"></div>
+  </section>
+  <section id="p2" hidden>
+    <div class="row">
+      <input id="nm" placeholder="Cognome (min. 4 lettere)">
+      <input id="ss2" class="s" type="number" value="2026" aria-label="Stagione">
+      <button class="go" id="g2">Cerca</button>
+    </div>
+    <p class="mut">Solo giocatori di Serie A.</p>
+    <div id="o2"></div>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n=v=>v==null?'–':v;
+async function api(path,params){
+  const key='sc:'+path+JSON.stringify(params);
+  try{const c=JSON.parse(localStorage.getItem(key)||'null');if(c&&Date.now()-c.t<6e5)return c.d}catch(e){}
+  const r=await fetch('/.netlify/functions/api?'+new URLSearchParams({path,...params}));
+  const d=await r.json();
+  const e=d.errors&&(Array.isArray(d.errors)?d.errors.length:Object.keys(d.errors).length);
+  if(e)throw new Error(Object.values(d.errors).join('; '));
+  try{localStorage.setItem(key,JSON.stringify({t:Date.now(),d}))}catch(e){}
+  return d;
+}
+const showErr=(el,e)=>el.innerHTML='<div class="err">'+esc(e.message)+'</div>';
+$('t1').onclick=()=>tab(1);$('t2').onclick=()=>tab(2);
+function tab(i){[1,2].forEach(k=>{$('p'+k).hidden=k!==i;$('t'+k).classList.toggle('on',k===i)})}
+
+$('g1').onclick=async()=>{
+  const o=$('o1');o.innerHTML='<p class="mut">Carico…</p>';
+  try{
+    const d=await api('/fixtures',{league:$('lg').value,season:$('ss1').value,last:10,status:'FT'});
+    if(!d.response.length){o.innerHTML='<p class="mut">Nessuna partita trovata.</p>';return}
+    o.innerHTML=d.response.reverse().map(f=>`<div class="card" data-id="${f.fixture.id}">
+      <div class="d">${new Date(f.fixture.date).toLocaleDateString('it-IT',{day:'numeric',month:'short'})} · ${esc(f.league.round)}</div>
+      <div class="m"><span class="t">${esc(f.teams.home.name)}</span><span class="sc">${n(f.goals.home)}–${n(f.goals.away)}</span><span class="t">${esc(f.teams.away.name)}</span></div>
+      <div class="x"></div></div>`).reverse().join('');
+    o.querySelectorAll('.card').forEach(c=>c.onclick=()=>xg(c));
+  }catch(e){showErr(o,e)}
+};
+async function xg(c){
+  const x=c.querySelector('.x');
+  if(x.dataset.on){x.innerHTML='';x.dataset.on='';return}
+  x.dataset.on=1;x.innerHTML='<p class="mut">Carico statistiche…</p>';
+  try{
+    const d=await api('/fixtures/statistics',{fixture:c.dataset.id});
+    if(d.response.length<2){x.innerHTML='<p class="mut">Statistiche non disponibili.</p>';return}
+    const g=(t,k)=>(d.response[t].statistics.find(s=>s.type===k)||{}).value;
+    const rows=[['Expected goals','expected_goals'],['Tiri totali','Total Shots'],['In porta','Shots on Goal'],['Possesso','Ball Possession'],['Passaggi','Total passes']];
+    const body=rows.map(([l,k])=>`<b>${n(g(0,k))}</b><span class="k">${l}</span><b>${n(g(1,k))}</b>`).join('');
+    const none=g(0,'expected_goals')==null?'<p class="mut">xG non disponibile per questa partita.</p>':'';
+    x.innerHTML=`<div class="xg">${body}</div>${none}`;
+  }catch(e){showErr(x,e)}
+}
+
+$('g2').onclick=async()=>{
+  const o=$('o2'),q=$('nm').value.trim();
+  if(q.length<4){o.innerHTML='<div class="err">Scrivi almeno 4 lettere del cognome.</div>';return}
+  o.innerHTML='<p class="mut">Carico…</p>';
+  try{
+    const d=await api('/players',{league:135,season:$('ss2').value,search:q});
+    if(!d.response.length){o.innerHTML='<p class="mut">Nessun giocatore trovato.</p>';return}
+    o.innerHTML=d.response.slice(0,8).map(r=>{
+      const p=r.player,s=r.statistics[0]||{},g=s.games||{},go=s.goals||{},sh=s.shots||{},pa=s.passes||{},dr=s.dribbles||{},du=s.duels||{},ta=s.tackles||{};
+      const cell=(v,l)=>`<div><b>${n(v)}</b><span>${l}</span></div>`;
+      return `<div class="card"><div class="pl"><img src="${esc(p.photo)}" alt=""><div><h3>${esc(p.name)}</h3><span class="mut">${esc(s.team&&s.team.name)} · ${esc(g.position)}</span></div></div>
+      <div class="st">${cell(g.appearences,'Presenze')}${cell(g.minutes,'Minuti')}${cell(g.rating?(+g.rating).toFixed(2):null,'Voto medio')}
+      ${cell(go.total,'Gol')}${cell(go.assists,'Assist')}${cell(sh.total,'Tiri')}
+      ${cell(sh.on,'In porta')}${cell(pa.key,'Pass. chiave')}${cell(pa.accuracy,'Pass. riusciti')}
+      ${cell(dr.success,'Dribbling ok')}${cell(ta.total,'Contrasti')}${cell(du.won,'Duelli vinti')}</div></div>`}).join('');
+  }catch(e){showErr(o,e)}
+};
+</script>
+</body>
+</html>
